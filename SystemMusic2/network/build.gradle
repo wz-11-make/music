@@ -1,0 +1,42 @@
+plugins {
+    alias(libs.plugins.android.library)   // Android Library 插件（非 Application，不产出 APK）
+    alias(libs.plugins.kotlin.android)    // Kotlin Android 编译支持
+}
+
+android {
+    // 独立命名空间，避免与 app 模块冲突
+    namespace 'com.android.systemmusic.network'
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 29
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+}
+
+dependencies {
+    // Retrofit —— 类型安全的 HTTP 客户端
+    implementation libs.retrofit
+    // Gson 转换器 —— JSON 字符串 → Kotlin data class
+    implementation libs.retrofit.converter.gson
+    // OkHttp —— 底层 HTTP 引擎，管理连接池与拦截器链
+    implementation libs.okhttp
+    // OkHttp 日志拦截器 —— 调试时输出请求/响应详情
+    implementation libs.okhttp.logging
+}

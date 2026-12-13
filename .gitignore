@@ -7,3 +7,10 @@ build/
 *.o
 *.so
 *.log
+
+# Android 工程（SystemMusic2）
+SystemMusic2/.gradle/
+SystemMusic2/.idea/
+SystemMusic2/local.properties
+SystemMusic2/**/*.iml
+SystemMusic2/**/*.jks

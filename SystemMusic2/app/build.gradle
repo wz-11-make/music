@@ -1,0 +1,132 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+}
+
+android {
+    namespace 'com.android.systemmusic'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.android.systemmusic"
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables {
+            useSupportLibrary true
+        }
+    }
+
+    signingConfigs {
+        release {
+            storeFile file("${rootDir}/systemmusic.jks")
+            storePassword "android123"
+            keyAlias "systemmusic"
+            keyPassword "android123"
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+    buildFeatures {
+        compose true
+    }
+    composeOptions {
+        kotlinCompilerExtensionVersion '1.5.1'
+    }
+    packaging {
+        resources {
+            excludes += '/META-INF/{AL2.0,LGPL2.1}'
+        }
+    }
+}
+
+// ★ 自定义签名块注入任务
+// 在 AGP 签完 APK 后运行，在 APK Signing Block 中插入自定义 Block
+//
+// 流程：
+//   1. AGP 用 systemmusic.jks 签名 APK → V1+V2+V3 签名已写入
+//   2. SignBlockInjector 读取 APK，找到 Signing Block
+//   3. 在 V2/V3 签名块旁边插入自定义 Block (ID=0x504D5953, data="SYSM")
+//   4. 重写 APK，V2/V3 签名不受影响
+//
+// PMS 侧判断：
+//   - platform 签名 → 直接放行
+//   - 有 0x504D5953 块 → 放行
+//   - 都没有 → 拦截
+task injectCustomSignBlock(type: JavaExec) {
+    group = "signing"
+    description = "Inject custom signing block (0x504D5953) into APK"
+
+    def injectorSrc = "${rootDir}/tools/signer/src/main/java/com/android/systemmusic/signer/SignBlockInjector.java"
+    def injectorClasses = "${buildDir}/injector_classes"
+
+    // 编译注入器源码
+    doFirst {
+        file(injectorClasses).mkdirs()
+        exec {
+            commandLine 'javac', '-encoding', 'UTF-8', '-d', injectorClasses, injectorSrc
+        }
+    }
+
+    classpath = files(injectorClasses)
+    mainClass = 'com.android.systemmusic.signer.SignBlockInjector'
+
+    // 默认输入输出路径
+    def inputApk  = "${buildDir}/outputs/apk/release/app-release.apk"
+    def outputApk = "${buildDir}/outputs/apk/release/app-release-signed.apk"
+    args = [inputApk, outputApk]
+}
+
+// packageRelease 签完后自动调注入
+tasks.matching { it.name == 'packageRelease' }.configureEach {
+    finalizedBy 'injectCustomSignBlock'
+}
+
+dependencies {
+
+    implementation libs.androidx.core.ktx
+    implementation libs.androidx.lifecycle.runtime.ktx
+    implementation libs.androidx.lifecycle.viewmodel.compose
+    implementation libs.androidx.activity.compose
+    implementation platform(libs.androidx.compose.bom)
+    implementation libs.androidx.ui
+    implementation libs.androidx.ui.graphics
+    implementation libs.androidx.ui.tooling.preview
+    implementation libs.androidx.material3
+    implementation libs.androidx.foundation
+    implementation 'androidx.compose.material:material-icons-extended:1.6.8'
+    implementation libs.androidx.navigation.compose
+    implementation project(':base')
+    implementation project(':network')
+    implementation project(':player')
+    implementation project(':settings')
+    implementation project(':systemsettings')
+    implementation project(':voicecontrol')
+    implementation libs.coil.compose
+    testImplementation libs.junit
+    androidTestImplementation libs.androidx.junit
+    androidTestImplementation libs.androidx.espresso.core
+    androidTestImplementation platform(libs.androidx.compose.bom)
+    androidTestImplementation libs.androidx.ui.test.junit4
+    debugImplementation libs.androidx.ui.tooling
+    debugImplementation libs.androidx.ui.test.manifest
+}
