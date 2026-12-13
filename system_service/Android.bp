@@ -1,0 +1,34 @@
+// ================================================================
+// SystemServer 侧: voice_recognition 服务组
+// ================================================================
+
+// ---- 系统 App 控制接口 AIDL ----
+java_library {
+    name: "ISystemController_aidl",
+    srcs: [
+        "aidl/com/myServer/ISystemController.aidl",
+        "aidl/com/myServer/IVoiceCommandCallback.aidl",
+    ],
+    system_ext: true,
+    sdk_version: "system_current",
+}
+
+// ---- Java 服务 (加载进 system_server) ----
+java_library {
+    name: "voice-recognition-service",
+
+    srcs: [
+        "VoiceControllerManagerService/**/*.java",
+    ],
+
+    libs: [
+        "vendor.myhardware.voice-V1-java",
+        "ISystemController_aidl",
+    ],
+
+    installable: true,
+    system_ext: true,
+    dex_preopt: {
+        enabled: false,
+    },
+}

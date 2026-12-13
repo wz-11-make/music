@@ -1,0 +1,9 @@
+# 本地/机器相关，含 API key，不进仓库
+.claude/
+.codex/
+
+# 常见构建产物
+build/
+*.o
+*.so
+*.log

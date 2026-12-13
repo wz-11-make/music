@@ -1,0 +1,19 @@
+aidl_interface {
+    name: "vendor.myhardware.voice",
+    vendor_available: true,
+    srcs: [
+        "vendor/myhardware/voice/IVoiceRecognitionService.aidl",
+        "vendor/myhardware/voice/IRecognitionResultCallback.aidl",
+    ],
+    backend: {
+        cpp: {
+            enabled: false,
+        },
+       
+        java: {
+            sdk_version: "module_current",
+        },
+    },
+    stability: "vintf",
+    owner: "wang",
+}

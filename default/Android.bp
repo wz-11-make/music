@@ -1,0 +1,39 @@
+// native_voice_service —— vendor 侧语音识别服务
+//
+// 通过 Stable AIDL HAL 与 system_server 通信:
+//   vendor (native_voice_service) → AIDL HAL → system_server (Java VoiceRecognitionManagerService)
+//
+// AIDL 接口定义在 aidl/Android.bp
+
+cc_binary {
+    name: "native_voice_service",
+
+    srcs: [
+        "main.cpp",
+        "AAudioCapturer.cpp",
+        "VoskSpeechRecognizer.cpp",
+        "VoiceHalClient.cpp",
+    ],
+
+    local_include_dirs: [
+        ".",
+    ],
+
+    shared_libs: [
+        "liblog",
+        "libutils",
+        "libcutils",
+        "libbase",
+        "libbinder_ndk",
+        "libvosk",
+        "vendor.myhardware.voice-V1-ndk",
+    ],
+
+    static_libs: [
+        "libtinyalsa",
+    ],
+
+    host_supported: false,
+    vendor: true,
+    init_rc: ["native_voice_service.rc"],
+}

@@ -1,0 +1,55 @@
+# ================================================================
+# native_voice_service —— Stable AIDL HAL SELinux 策略
+#
+# HAL 接口: vendor.myhardware.voice
+# 服务进程: /vendor/bin/native_voice_service (HAL client)
+# 服务端:   system_server (实现 IVoiceRecognitionService, 注册到 servicemanager)
+# 通信路径: vendor (client) → binder → system_server (server)
+# ================================================================
+
+# ---- 自动生成 hal_voice_client / hal_voice_server 属性 ----
+hal_attribute(voice);
+
+# ---- vendor 进程域 (HAL client) ----
+type hal_voice_default, domain;
+type hal_voice_default_exec, exec_type, vendor_file_type, file_type;
+
+# ---- vendor 作为 HAL 客户端 ----
+hal_client_domain(hal_voice_default, hal_voice)
+
+# ---- init 启动服务并自动切换安全上下文 ----
+init_daemon_domain(hal_voice_default);
+
+# ---- Binder 通信: vendor(client) → system_server(server) ----
+binder_call(hal_voice_default, system_server)
+
+# ---- 回调: system_server → vendor (IRecognitionResultCallback) ----
+binder_call(system_server, hal_voice_default)
+
+# ---- 定义服务类型 ----
+type hal_voice_service, service_manager_type;
+
+# ---- system_server 注册服务到 servicemanager ----
+allow system_server hal_voice_service:service_manager { add find };
+
+# ---- vendor 客户端查找和调用服务 ----
+allow hal_voice_default hal_voice_service:service_manager find;
+allow hal_voice_default servicemanager:binder { call transfer };
+
+# ---- Binder 自身权限 ----
+allow hal_voice_default self:binder { call transfer };
+allow servicemanager hal_voice_default:binder { call transfer };
+
+# ---- vendor_init 检查声卡设备是否存在 ----
+allow vendor_init audio_device:chr_file getattr;
+
+# ---- 访问音频设备 (tinyalsa 录音) ----
+allow hal_voice_default audio_device:dir search;
+allow hal_voice_default audio_device:chr_file { open read write ioctl getattr };
+
+# ---- 访问 Vosk 模型文件 ----
+r_dir_file(hal_voice_default, vendor_configs_file)
+
+# ---- 访问数据目录 ----
+allow hal_voice_default vendor_data_file:dir create_dir_perms;
+allow hal_voice_default vendor_data_file:file create_file_perms;
