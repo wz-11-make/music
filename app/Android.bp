@@ -1,0 +1,12 @@
+// SystemMusic —— priv-app，已用 ROM platform key 预签名。
+// 需要 signature 级权限 (DEVICE_POWER / REBOOT / READ_FRAME_BUFFER / WRITE_SETTINGS)，
+// 所以必须 presigned + privileged，不能走 soong 重新签名。
+android_app_import {
+    name: "SystemMusic",
+    apk: "SystemMusic.apk",
+    preprocessed: true,
+    privileged: true,
+    dex_preopt: {
+        enabled: false,
+    },
+}

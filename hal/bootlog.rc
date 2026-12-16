@@ -1,0 +1,24 @@
+# 启动日志落盘到未加密的 /metadata（recovery 可直接读）
+#
+# 两条通道：
+#   1) bootlog    —— 周期快照内核环形缓冲(kmsg)，含 init 全部输出、HAL 失败、avc
+#   2) logcat     —— 由 init 以 exec_background 执行，跑在 **init 域**，
+#                    因此不需要为我们自己的域申请 system_file execute / logdr 套接字权限。
+#                    Java 层崩溃栈(system_server FATAL EXCEPTION)只在这里有。
+#
+# /metadata 是本机唯一可行的日志出口：
+#   /data 是 FBE 加密（recovery 挂不上）、USB 在我们的系统里不枚举（adbd 上不来）、
+#   pstore 没有 panic 记录、fastboot 没有 oem log 命令。
+
+service bootlog /system/bin/bootlog
+    class core
+    user root
+    group root system
+    seclabel u:r:native_voice:s0
+
+on early-init
+    start bootlog
+
+on post-fs-data
+    # -r 1024 -n 3: 每个文件 1MB、保留 3 个 → 最多 3MB。/metadata 只有 10MB，必须限住。
+    exec_background /system/bin/logcat -b all -v threadtime -f /metadata/logcat.txt -r 1024 -n 3

@@ -73,18 +73,28 @@ public class VoiceRecognitionManagerService extends IVoiceRecognitionService.Stu
 
         public Lifecycle(Context context) {
             super(context);
+            Slog.i(TAG, "Lifecycle ctor: begin");
             mService = new VoiceRecognitionManagerService(context);
+            Slog.i(TAG, "Lifecycle ctor: done");
         }
 
         @Override
-        public void onStart() {}
+        public void onStart() {
+            // ★ 必须在这里发布，不能等 onBootPhase。
+            //   PHASE_ACTIVITY_MANAGER_READY 是在 SystemServer.startOtherServices()
+            //   **早期**分发的，而我们把 startService(Lifecycle) 放在该方法**末尾**，
+            //   等我们注册进去时那个 phase 早就过了 ⇒ onBootPhase 永不触发 ⇒
+            //   服务永远不发布（实测：只有 ctor 日志，没有 "Services published"）。
+            Slog.i(TAG, "onStart: publishing binder services");
+            publishBinderService(HAL_SERVICE_NAME, mService);
+            publishBinderService(CONTROLLER_SERVICE_NAME, mService.mControllerStub);
+            Slog.i(TAG, "Services published");
+        }
 
         @Override
         public void onBootPhase(int phase) {
             if (phase == PHASE_ACTIVITY_MANAGER_READY) {
-                publishBinderService(HAL_SERVICE_NAME, mService);
-                publishBinderService(CONTROLLER_SERVICE_NAME, mService.mControllerStub);
-                Slog.i(TAG, "Services published");
+                Slog.i(TAG, "onBootPhase: phase ready");
                 mService.systemReady();
             }
         }
@@ -104,12 +114,33 @@ public class VoiceRecognitionManagerService extends IVoiceRecognitionService.Stu
         mHandlerThread.start();
         mHandler = new Handler(mHandlerThread.getLooper());
         mExecutor = new VoiceCommandExecutor(context);
-        initTts();
+        // ★ 这里绝对不要初始化 TextToSpeech。
+        //   system_server 启动期间构造 TextToSpeech 会走 binder 去连 TTS 服务，
+        //   此时 TTS provider 还没起来；一旦阻塞，startOtherServices() 永不返回，
+        //   表现就是"开机动画一直转、system_server 到不了 boot_completed"，
+        //   而且外层 try/catch 抓不到阻塞。改成首次用到时才惰性初始化。
+        Slog.i(TAG, "constructed (tts deferred)");
     }
 
     // ================================================================
     // TTS
     // ================================================================
+
+    private boolean mTtsInitStarted = false;
+    private boolean mTtsInitFailed = false;
+
+    /** 惰性初始化 TTS：只在第一次需要说话时做，失败一次就不再重试 */
+    private synchronized void ensureTts() {
+        if (mTtsReady || mTtsInitStarted || mTtsInitFailed) return;
+        mTtsInitStarted = true;
+        Slog.i(TAG, "ensureTts: creating TextToSpeech");
+        try {
+            initTts();
+        } catch (Throwable e) {
+            mTtsInitFailed = true;
+            Slog.e(TAG, "ensureTts failed, TTS disabled", e);
+        }
+    }
 
     private void initTts() {
         mTts = new TextToSpeech(mContext, status -> {
@@ -129,6 +160,7 @@ public class VoiceRecognitionManagerService extends IVoiceRecognitionService.Stu
     }
 
     private void speakAsync(String text) {
+        ensureTts();
         if (!mTtsReady || mTts == null) return;
         mHandler.post(() -> mTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "voice_feedback"));
     }
@@ -155,14 +187,20 @@ public class VoiceRecognitionManagerService extends IVoiceRecognitionService.Stu
     }
 
     // ================================================================
-    // AIDL VINTF 稳定性
+    // AIDL VINTF 稳定性 —— 必须返回生成类里的常量,
+    // 不能手写 (0 和 "") ; 写错会让 vendor 侧 fromBinder 校验失败,
+    // 表现是 native 服务永远卡在 "fromBinder failed, retry..."。
     // ================================================================
 
     @Override
-    public int getInterfaceVersion() { return 1; }
+    public int getInterfaceVersion() {
+        return IVoiceRecognitionService.VERSION;
+    }
 
     @Override
-    public String getInterfaceHash() { return ""; }
+    public String getInterfaceHash() {
+        return IVoiceRecognitionService.HASH;
+    }
 
     // ================================================================
     // HAL 接口 —— vendor 侧调用

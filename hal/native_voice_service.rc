@@ -1,0 +1,14 @@
+# native_voice_service —— vendor 侧 Vosk 语音识别守护进程
+#
+# 域 native_voice 定义在 plat 策略 (system/sepolicy/private/native_voice_service.te),
+# 二进制本体在 /vendor/bin —— 因为本机 vendor 只能用官方闭源镜像,
+# 我们的文件是"注入"进官方 vendor.img 的(见 deliverables/music/inject-vendor.sh)。
+
+service native_voice_service /system/bin/native_voice_service
+    class main
+    user system
+    group system audio
+    seclabel u:r:native_voice:s0
+
+on property:sys.boot_completed=1
+    start native_voice_service

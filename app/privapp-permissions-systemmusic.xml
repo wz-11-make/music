@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SystemMusic 的特权权限白名单。
+
+  为什么必须有：APK 申请了 REBOOT 和 SCHEDULE_EXACT_ALARM，它们带 privileged 标志。
+  Android 在 enforce 模式下，priv-app 申请 privileged 权限但没进白名单时，
+  system_server 会在 PermissionManagerService.systemReady() 抛：
+      IllegalStateException: Signature|privileged permissions not in
+      privileged permission allowlist: {com.android.systemmusic ...: REBOOT, ...}
+  这是**致命**的 —— 不是警告，直接让 system_server 每 5 秒崩一次、系统起不来。
+  （实测崩溃栈：AppIdPermissionPolicy.onSystemReady → PermissionService.onSystemReady
+    → PermissionManagerService.systemReady → SystemServer.startOtherServices）
+
+  为什么 platform 签名不够：signature 和 privileged 是两个独立的授予路径。
+  平台签名只满足 signature 那一半；priv-app 的系统特权那一半必须靠白名单。
+
+  注意：这里不能多写应用没申请的权限（PMS 会校验），也不能漏（漏了就崩）。
+-->
+<permissions>
+    <privapp-permissions package="com.android.systemmusic">
+        <permission name="android.permission.REBOOT"/>
+        <permission name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    </privapp-permissions>
+</permissions>

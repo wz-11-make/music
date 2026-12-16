@@ -14,3 +14,11 @@ SystemMusic2/.idea/
 SystemMusic2/local.properties
 SystemMusic2/**/*.iml
 SystemMusic2/**/*.jks
+
+# 预编译的 libvosk 是项目的一部分，不能被 *.so 忽略掉
+!prebuilt/libvosk/arm64-v8a/libvosk.so
+
+# 本地构建残留
+SystemMusic2/.build-start.sh
+SystemMusic2/.build-start.iso
+SystemMusic2/.gradle-home/

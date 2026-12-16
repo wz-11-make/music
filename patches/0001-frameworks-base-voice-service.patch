@@ -1,0 +1,43 @@
+diff --git a/services/Android.bp b/services/Android.bp
+index 7d3d37ca56b3..f8febcf5e175 100644
+--- a/services/Android.bp
++++ b/services/Android.bp
+@@ -325,6 +325,7 @@ java_library {
+     // The convention is to name each service module 'services.$(module_name)'
+     static_libs: [
+         "services.core",
++        "voice-recognition-service",
+         "services.accessibility",
+         "services.appprediction",
+         "services.appwidget",
+diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
+index a184d6a7efe8..a6233e95f08f 100644
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -307,6 +307,7 @@ import com.android.server.userrecovery.UserRecoveryManagerService;
+ import com.android.server.utils.TimingsTraceAndSlog;
+ import com.android.server.vcn.VcnLocation;
+ import com.android.server.vibrator.VibratorManagerService;
++import com.android.server.voice.VoiceRecognitionManagerService;
+ import com.android.server.voiceinteraction.VoiceInteractionManagerService;
+ import com.android.server.wallpaper.WallpaperManagerService;
+ import com.android.server.wallpapereffectsgeneration.WallpaperEffectsGenerationManagerService;
+@@ -3622,6 +3623,18 @@ public final class SystemServer implements Dumpable {
+         }
+         t.traceEnd();
+ 
++        // SystemMusic2: 语音识别命令路由服务。
++        // vendor 侧 native_voice_service (Vosk) 通过 AIDL HAL 把识别文本送到这里，
++        // 这里做模糊匹配生成 action JSON，再推给 App (ISystemController 回调) 去真正执行。
++        t.traceBegin("StartVoiceRecognitionService");
++        try {
++            mSystemServiceManager.startService(
++                    VoiceRecognitionManagerService.Lifecycle.class);
++        } catch (Throwable e) {
++            reportWtf("starting VoiceRecognitionService", e);
++        }
++        t.traceEnd();
++
+         t.traceEnd(); // startOtherServices
+     }
+ 

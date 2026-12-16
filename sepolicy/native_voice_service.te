@@ -1,55 +1,70 @@
-# ================================================================
-# native_voice_service —— Stable AIDL HAL SELinux 策略
+# native_voice_service —— /vendor/bin 下的 Vosk 语音识别守护进程
 #
-# HAL 接口: vendor.myhardware.voice
-# 服务进程: /vendor/bin/native_voice_service (HAL client)
-# 服务端:   system_server (实现 IVoiceRecognitionService, 注册到 servicemanager)
-# 通信路径: vendor (client) → binder → system_server (server)
-# ================================================================
+# 为什么域定义在 plat 策略里, 而二进制在 /vendor:
+#   本机 vendor 只能用官方闭源镜像(vendor.img 无法从源码重建, 一刷就起不来),
+#   所以我们的服务只能"注入"进官方 vendor 镜像。
+#   而官方 vendor 的策略是已编译好的 vendor_sepolicy.cil, 且设备上没有
+#   precompiled_sepolicy —— init 启动时会解析各分区 .cil 文本,
+#   所以我们把域定义放进 plat 策略(随 system.img 分发)即可生效。
 
-# ---- 自动生成 hal_voice_client / hal_voice_server 属性 ----
-hal_attribute(voice);
+type native_voice, domain;
+type native_voice_exec, exec_type, system_file_type, file_type;
 
-# ---- vendor 进程域 (HAL client) ----
-type hal_voice_default, domain;
-type hal_voice_default_exec, exec_type, vendor_file_type, file_type;
+# 必须标 coredomain：该二进制已从 /vendor/bin 挪到 /system/bin（要用 libaaudio），
+# 而 domain.te:1212 的 neverallow 禁止「非 coredomain」执行 system_file_type。
+# 不标这个 → 构建时报 neverallow（file entrypoint/execute）。
+typeattribute native_voice coredomain;
 
-# ---- vendor 作为 HAL 客户端 ----
-hal_client_domain(hal_voice_default, hal_voice)
+init_daemon_domain(native_voice)
 
-# ---- init 启动服务并自动切换安全上下文 ----
-init_daemon_domain(hal_voice_default);
-
-# ---- Binder 通信: vendor(client) → system_server(server) ----
-binder_call(hal_voice_default, system_server)
-
-# ---- 回调: system_server → vendor (IRecognitionResultCallback) ----
-binder_call(system_server, hal_voice_default)
-
-# ---- 定义服务类型 ----
+# system_server 发布 AIDL 服务, vendor 进程查找
 type hal_voice_service, service_manager_type;
-
-# ---- system_server 注册服务到 servicemanager ----
 allow system_server hal_voice_service:service_manager { add find };
+allow native_voice hal_voice_service:service_manager find;
 
-# ---- vendor 客户端查找和调用服务 ----
-allow hal_voice_default hal_voice_service:service_manager find;
-allow hal_voice_default servicemanager:binder { call transfer };
+# binder 双向: identical to hal_client/hal_server 的最小集合
+binder_call(native_voice, system_server)
+binder_call(system_server, native_voice)
+allow native_voice self:binder { call transfer };
+allow native_voice servicemanager:binder { call transfer };
 
-# ---- Binder 自身权限 ----
-allow hal_voice_default self:binder { call transfer };
-allow servicemanager hal_voice_default:binder { call transfer };
+# ---- 采集走 AAudio / audioserver（不再裸开 /dev/snd）----
+# 历史：此前用 tinyalsa 直接 pcm_open("/dev/snd/pcmC0D0c")，在 lahaina 上走不通：
+#   1) 要先设 mixer 路由（MultiMedia1 Mixer TX_CDC_DMA_TX_3=1），否则
+#      pcm_prepare 报 EINVAL + 内核 "ASoC: no backend DAIs enabled"
+#   2) 设了之后仍缺 Audio HAL 的 AFE 校准块 → DSP 返回 ADSP_EBADPARAM
+# 所以改用 AAudio：binder 到 audioserver，由官方 Audio HAL 开流并做校准。
+allow native_voice audioserver_service:service_manager find;
+binder_call(native_voice, audioserver)
+# AAudio 的数据通知是 audioserver 反向回调到客户端进程（实测 avc denied call
+# scontext=audioserver tcontext=native_voice）
+binder_call(audioserver, native_voice)
+allow native_voice audioserver:fd use;
+# AAudio 客户端还会连 media.metrics（audioserver_service 之外的另一个服务）
+allow native_voice mediametrics_service:service_manager find;
+# AAudio 客户端会往 mediametrics 报统计（实测 avc denied call tcontext=mediametrics）
+binder_call(native_voice, mediametrics)
 
-# ---- vendor_init 检查声卡设备是否存在 ----
-allow vendor_init audio_device:chr_file getattr;
+# 读 /vendor/etc/vosk-model-small-cn
+r_dir_file(native_voice, vendor_configs_file)
 
-# ---- 访问音频设备 (tinyalsa 录音) ----
-allow hal_voice_default audio_device:dir search;
-allow hal_voice_default audio_device:chr_file { open read write ioctl getattr };
+# ---- 语音命令控制服务 (system_server 发布, App 查找) ----
+type voice_controller_service, service_manager_type;
+allow system_server voice_controller_service:service_manager { add find };
+allow priv_app voice_controller_service:service_manager find;
+# ★ 平台签名应用落在 platform_app 域, 不是 priv_app。
+#   seapp_contexts 的匹配顺序: "user=_app seinfo=platform domain=platform_app"(第189行)
+#   排在 "user=_app isPrivApp=true domain=priv_app"(第191行) 之前，先匹配者胜。
+#   我们的 APK 用 platform key 签名 ⇒ seinfo=platform ⇒ platform_app。
+#   只写 priv_app 那条 → getService() 被 servicemanager 拒(find)返回 null，
+#   实测现象: App 重试 21 次全是 "binder=null / not found in ServiceManager"。
+allow platform_app voice_controller_service:service_manager find;
 
-# ---- 访问 Vosk 模型文件 ----
-r_dir_file(hal_voice_default, vendor_configs_file)
+# ---- bootlog：把启动日志落到未加密的 /metadata（recovery 可读）----
+# syslog_read 的 neverallow 只约束 appdomain，本域不属于它，合法
+allow native_voice kernel:system syslog_read;
+allow native_voice metadata_file:dir { search write add_name };
+allow native_voice metadata_file:file create_file_perms;
 
-# ---- 访问数据目录 ----
-allow hal_voice_default vendor_data_file:dir create_dir_perms;
-allow hal_voice_default vendor_data_file:file create_file_perms;
+# ---- bootlog 读 logcat（Java 崩溃栈只在这里有）----
+unix_socket_connect(native_voice, logdr, logd)

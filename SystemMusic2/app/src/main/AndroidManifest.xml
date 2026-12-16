@@ -47,6 +47,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 作为系统默认桌面：与 app/SystemMusic.apk 里的 HOME 过滤保持一致。
+                 该 APK 是用 apktool 给成品包补的 HOME/DEFAULT，源码此前没同步，
+                 这里补上，保证从源码重编也能得到同样的清单。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
         <service
             android:name="com.android.systemmusic.voice.VoiceCommandReceiverService"

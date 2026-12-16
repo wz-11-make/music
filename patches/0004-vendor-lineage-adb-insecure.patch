@@ -1,0 +1,25 @@
+diff --git a/config/common.mk b/config/common.mk
+index f927424a..35e88f58 100644
+--- a/config/common.mk
++++ b/config/common.mk
+@@ -36,11 +36,15 @@ ifdef WITH_ADB_INSECURE
+ # Forcebly disable ADB authentication
+ PRODUCT_SYSTEM_EXT_PROPERTIES += ro.adb.secure=0
+ else
+-# Enable ADB authentication
+-PRODUCT_SYSTEM_EXT_PROPERTIES += ro.adb.secure=1
+-
+-# Set ro.debuggable=0 for userdebug
+-PRODUCT_NOT_DEBUGGABLE_IN_USERDEBUG := true
++# ★ 自编译开发版：关闭 ADB 授权校验，并让 ro.debuggable 保持 1
++#   原来的分支是 ro.adb.secure=1 + PRODUCT_NOT_DEBUGGABLE_IN_USERDEBUG := true
++#   （后者会把 ro.debuggable 压成 0，连 adb root 都没了）。
++#   为什么必须在这里改：这个文件是 product 配置，求值早于 BoardConfig，
++#   所以 BoardConfig 里的 WITH_ADB_INSECURE 传不进来（实测无效）。
++#   为什么需要：擦机后 /data/misc/adb/adb_keys 为空，而授权弹窗依赖 system_server
++#   正常起来；system_server 一崩就陷入"没日志→修不了"的死循环。
++#   注意：ro.adb.secure 落在 system_ext.img，必须连 system_ext 一起刷。
++PRODUCT_SYSTEM_EXT_PROPERTIES += ro.adb.secure=0
+ endif
+ 
+ # Disable extra StrictMode features on all non-engineering builds

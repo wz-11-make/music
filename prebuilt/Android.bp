@@ -1,0 +1,41 @@
+// libvosk —— Vosk 语音识别的预编译原生库 (arm64-v8a)
+//
+// 来源: Maven AAR com.alphacephei:vosk-android:0.3.75
+//       https://repo1.maven.org/maven2/com/alphacephei/vosk-android/0.3.75/vosk-android-0.3.75.aar
+//       包内 jni/arm64-v8a/libvosk.so
+//
+// 装在 /system/lib64/libvosk.so —— 使用方 native_voice_service 已经挪到 /system
+// （因为它要链 libaaudio，而 libaaudio 没有 vendor 变体）。
+// 历史：之前是 vendor: true（装 /vendor/lib64）。
+//
+// strip: { none: true } —— 该 .so 出厂时已被 strip（file 显示 "stripped"），
+// 再 strip 一次是空操作但会让 soong 重写文件、破坏与上游的一致性校验。
+
+cc_prebuilt_library_shared {
+    name: "libvosk",
+
+    srcs: ["libvosk/arm64-v8a/libvosk.so"],
+
+    // 只提供 64 位 arm64 变体；本 ROM 面向 arm64-v8a 设备
+    compile_multilib: "64",
+
+    strip: {
+        none: true,
+    },
+
+    // soong 的 check_elf_file 要求把 DT_NEEDED 显式声明出来，
+    // 否则报 'DT_NEEDED "liblog.so" is not specified in shared_libs'
+    shared_libs: ["libc", "libdl", "liblog", "libm"],
+
+    // 头文件供 native_voice_service 的 #include <vosk_api.h> 使用，
+    // 若需要在别处引用，可把本模块加到 shared_libs 的同时用
+    // header_libs: ["libvosk_headers"]（见下）
+    export_include_dirs: ["libvosk/include"],
+}
+
+// 单独暴露头文件（可选，便于其他模块 header_libs 引用）
+cc_library_headers {
+    name: "libvosk_headers",
+    vendor: true,
+    export_include_dirs: ["libvosk/include"],
+}

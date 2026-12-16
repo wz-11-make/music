@@ -1,0 +1,24 @@
+diff --git a/vintfdata/manifest.xml b/vintfdata/manifest.xml
+index 61a42a0..33b57c6 100644
+--- a/vintfdata/manifest.xml
++++ b/vintfdata/manifest.xml
+@@ -77,4 +77,19 @@
+         -->
+         <version>1.0</version>
+     </hal>
++    <!-- system_server 实现的 AIDL HAL。
++         必须声明在这里（框架 manifest 的源文件），不能走 vintf_fragment：
++         vintf_fragment 会用 assemble_vintf 重新组装，而它不认识 vendor 侧的
++         AIDL 接口，会把这个 <hal> 条目**静默删掉**，产出
++         <manifest version="9.0" type="framework"/> 空清单 —— 实测踩过。
++         不声明则 servicemanager.addService() 抛
++         IllegalArgumentException: VINTF declaration error。 -->
++    <hal format="aidl">
++        <name>vendor.myhardware.voice</name>
++        <version>1</version>
++        <interface>
++            <name>IVoiceRecognitionService</name>
++            <instance>default</instance>
++        </interface>
++    </hal>
+ </manifest>

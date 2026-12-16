@@ -1,0 +1,50 @@
+diff --git a/BoardConfig.mk b/BoardConfig.mk
+index 458ae1c..ce044b9 100644
+--- a/BoardConfig.mk
++++ b/BoardConfig.mk
+@@ -44,3 +44,15 @@ TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
+ 
+ # Inherit the proprietary files
+ include vendor/xiaomi/venus/BoardConfigVendor.mk
++
++# ── adb 免授权 + ro.debuggable=1 ────────────────────────────────
++# LineageOS 在 vendor/lineage/config/common.mk 里用这个开关同时决定两件事：
++#   WITH_ADB_INSECURE 未定义 → ro.adb.secure=1 且 PRODUCT_NOT_DEBUGGABLE_IN_USERDEBUG=true
++#   WITH_ADB_INSECURE 定义   → ro.adb.secure=0（ro.debuggable 保持 userdebug 的 1）
++# 这台机器是自编译开发版，需要：
++#   1) adb 免授权：擦机后 /data/misc/adb/adb_keys 为空，而授权弹窗依赖
++#      system_server 正常起来；一旦 system_server 崩溃就陷入"看不到日志→修不了"死循环
++#   2) adb root：能直接读 /metadata 下的启动日志，不必每次进 recovery
++# 注意：ro.adb.secure 写的是 PRODUCT_SYSTEM_EXT_PROPERTIES ⇒ 落在 system_ext.img，
++# 所以必须连 system_ext 一起刷，只刷 system 不生效（这就是之前改了没用的原因）。
++WITH_ADB_INSECURE := true
+diff --git a/device.mk b/device.mk
+index 31b9234..5f71bbb 100644
+--- a/device.mk
++++ b/device.mk
+@@ -30,3 +30,25 @@ PRODUCT_COPY_FILES += \
+ 
+ # Call the proprietary setup
+ $(call inherit-product, vendor/xiaomi/venus/venus-vendor.mk)
++
++# SystemMusic2 + 语音控制
++$(call inherit-product-if-exists, vendor/music/music.mk)
++
++# 调试属性（ro.adb.secure=0）走 TARGET_SYSTEM_PROP 追加到 /system/build.prop，
++# 不能用 PRODUCT_PROPERTY_OVERRIDES：会被按 owner 分到 system_ext，且被已有的 =1 压住。
++
++# ── adb 免授权（自编译开发版 ROM 的调试开关）─────────────────────────
++# 为什么必须写 /system/build.prop：
++#   ro.adb.secure=1 来自 system_ext/etc/build.prop，而 system_ext 是官方镜像
++#   （我们只刷 system，不碰它）。ro. 属性"首次设置生效"，init 先加载
++#   /system/build.prop、后加载 /system_ext/build.prop，所以这里写 0 会赢。
++# 为什么不用 PRODUCT_PROPERTY_OVERRIDES：它按属性 owner 分流，会落到 system_ext，
++#   且同一文件里已有 =1 在前，被压住（实测无效）。
++# 配套：post_process_props.py 看到 ro.adb.secure=0 会自动把 adb 加进
++#   persist.sys.usb.config，保证 adbd 在 USB 上默认开启。
++# 为什么需要：擦机后 /data/misc/adb/adb_keys 为空，而授权弹窗依赖 system_server
++#   正常起来才能显示；system_server 一崩就陷入"没日志 → 修不了"的死循环。
++PRODUCT_SYSTEM_PROPERTIES += \
++    ro.adb.secure=0 \
++    persist.sys.usb.config=adb \
++    ro.logd.kernel=true

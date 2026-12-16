@@ -1,0 +1,31 @@
+cc_binary {
+    name: "native_voice_service",
+    srcs: [
+        "main.cpp",
+        "AAudioCapturer.cpp",
+        "VoskSpeechRecognizer.cpp",
+        "VoiceHalClient.cpp",
+    ],
+    local_include_dirs: ["."],
+    shared_libs: [
+        "liblog",
+        "libutils",
+        "libcutils",
+        "libbase",
+        "libbinder_ndk",
+        "libvosk",
+        "vendor.myhardware.voice-V1-ndk",
+        "libaaudio",
+    ],
+    host_supported: false,
+    init_rc: ["native_voice_service.rc"],
+}
+
+cc_binary {
+    name: "bootlog",
+    srcs: ["bootlog.c"],
+    shared_libs: ["liblog"],
+    // 同样挪到 /system/bin：与 native_voice_service 共用同一个 exec 类型，
+    // exec 类型的属性不能既是 vendor_file_type 又是 system_file_type。
+    init_rc: ["bootlog.rc"],
+}

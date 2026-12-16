@@ -1,3 +1,5 @@
+// vendor.myhardware.voice —— 语音识别 HAL 接口
+// vendor 侧(native_voice_service) 用 NDK 后端; system_server 侧用 java 后端。
 aidl_interface {
     name: "vendor.myhardware.voice",
     vendor_available: true,
@@ -9,11 +11,21 @@ aidl_interface {
         cpp: {
             enabled: false,
         },
-       
         java: {
-            sdk_version: "module_current",
+            enabled: true,
+        },
+        ndk: {
+            enabled: true,
         },
     },
     stability: "vintf",
     owner: "wang",
+    frozen: true,
+    versions_with_info: [
+        {
+            version: "1",
+            imports: [],
+        },
+    ],
+
 }

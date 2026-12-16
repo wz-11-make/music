@@ -1,9 +1,0 @@
-service native_voice_service /vendor/bin/native_voice_service
-    class main
-    user system
-    group system audio
-    seclabel u:r:hal_voice_default:s0
-
-on property:sys.boot_completed=1
-    wait /dev/snd/controlC0
-    start native_voice_service
